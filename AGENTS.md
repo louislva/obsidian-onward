@@ -209,16 +209,17 @@ file as the project handoff for future agents.
 
 `DEFAULT_MODEL_PRIORITY` seeds new installations with Opus 4.6, Opus 4.5, then
 K2. `COMPLETION_MODELS` preserves special semantics for those entries and the
-dormant Tinker models. Existing saved `model` dropdown values are migrated to
+Tinker base models. Existing saved `model` dropdown values are migrated to
 the top of a default ranking. Once `modelPriority` is present, its order and
 membership are authoritative. Unknown valid IDs are treated as OpenRouter chat
 models using assistant-history emulated prefill.
 
-### Dormant Tinker raw completion
+### Tinker raw completion
 
-- Tinker models are excluded from the default ranking and Louis's installed
-  ranking. The Tinker API-key field is commented out in the settings UI.
-  Preserve the dormant backend and saved `tinkerApiKey` value.
+- Tinker models are opt-in, excluded from the default ranking. The settings
+  expose a password field for the Tinker key and an **Add Tinker model** picker
+  of curated base models. Preserve existing saved rankings.
+- `thinkingmachines/Inkling-2-Mini-Base` (`Inkling 2 Mini Base`)
 - `Qwen/Qwen3.5-35B-A3B-Base` (`Qwen 35B`)
 - `Qwen/Qwen3.5-9B-Base` (`Qwen 9B`)
 - Endpoint:
@@ -271,8 +272,8 @@ models using assistant-history emulated prefill.
 
 - OpenRouter uses `OPENROUTER_API_KEY`; direct Anthropic uses
   `ANTHROPIC_API_KEY`. Both have password fields in settings.
-- Dormant Tinker support reads `TINKER_API_KEY` or the preserved
-  `tinkerApiKey` setting when a legacy Tinker model remains explicitly ranked.
+- Tinker reads `TINKER_API_KEY` or the saved `tinkerApiKey` setting. Its
+  password field and model picker work on desktop and mobile.
 - Environment variables take precedence over keys saved in plugin settings.
 - Obsidian launched from the macOS Dock may not inherit shell environment
   variables, which is why the OpenRouter password field exists.
@@ -289,6 +290,9 @@ models using assistant-history emulated prefill.
   - `ac685f0` — Tinker and assistant-prefill modes
   - `e67c428` — status indicator
 - A live check confirmed direct raw Tinker completions for both Qwen base models.
+- Inkling 2 Mini Base uses the same raw completion endpoint and official Tinker
+  model ID. Its live check on Dec. 11, 2026 reached a billing-status HTTP 402;
+  successful generation remains unverified until the account has billing enabled.
 - A live check confirmed native Opus 4.5 prefill.
 - A live check confirmed native Opus 4.6 prefill fails, while the
   assistant-history approximation works.

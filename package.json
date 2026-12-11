@@ -1,7 +1,7 @@
 {
   "name": "obsidian-onward",
-  "version": "0.9.1",
-  "description": "Onward: Copilot-style inline prose completion for Obsidian via Anthropic or OpenRouter.",
+  "version": "0.10.0",
+  "description": "Onward: Copilot-style inline prose completion for Obsidian via Anthropic, OpenRouter, or Tinker.",
   "private": true,
   "type": "module",
   "scripts": {

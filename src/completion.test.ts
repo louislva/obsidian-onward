@@ -209,15 +209,21 @@ describe("completion request context", () => {
     expect(model.shortName).toBe("gemini-2.5-flash-li…");
   });
 
-  it("builds a raw Tinker completions request", () => {
+  it.each([
+    "thinkingmachines/Inkling-2-Mini-Base",
+    "Qwen/Qwen3.5-35B-A3B-Base",
+    "Qwen/Qwen3.5-9B-Base",
+  ])("builds a raw Tinker completions request for %s", (modelId) => {
+    const model = getCompletionModel(modelId);
+    expect(model.backend).toBe("tinker");
     const request = buildCompletionRequest(
-      getCompletionModel("Qwen/Qwen3.5-35B-A3B-Base"),
+      model,
       snapshot,
       { maxTokens: 48, temperature: 0.1, routeByLatency: true },
     );
 
     expect(request.url).toContain("/oai/api/v1/completions");
-    expect(request.body.model).toBe("Qwen/Qwen3.5-35B-A3B-Base");
+    expect(request.body.model).toBe(modelId);
     expect(request.body.prompt).toBe(
       'user: vault.read "Ideas.md"\n\nassistant: The cat',
     );
@@ -225,6 +231,43 @@ describe("completion request context", () => {
       RAW_COMPLETION_STOP_SEQUENCES,
     );
     expect(request.body.messages).toBeUndefined();
+  });
+
+  it("keeps Inkling opt-in and preserves explicitly saved Tinker rankings", () => {
+    const inkling = "thinkingmachines/Inkling-2-Mini-Base";
+    const ranking = [inkling, "anthropic/claude-opus-4.5"];
+    expect(DEFAULT_MODEL_PRIORITY).not.toContain(inkling);
+    expect(normalizeModelPriority(ranking)).toEqual(ranking);
+    expect(normalizeModelPriority([])).toEqual([]);
+    expect(getCompletionModel(inkling).prefillMode).toBeUndefined();
+  });
+
+  it("gives Inkling raw line-aware context and a raw prompt preview", () => {
+    const request = buildCompletionRequest(
+      getCompletionModel("thinkingmachines/Inkling-2-Mini-Base"),
+      {
+        title: "Ideas",
+        document: "Before\nThe cat\nAfter",
+        cursor: "Before\nThe cat".length,
+      },
+      {
+        maxTokens: 64, temperature: 0.2, routeByLatency: true,
+        lineContextEnabled: true,
+      },
+    );
+
+    expect(request.body.prompt).toBe(
+      'user: sed -n \'1,1p\' "Ideas.md"\n\nassistant: Before\n\n\n' +
+      'user: sed -n \'3,$p\' "Ideas.md"\n\nassistant: After\n\n' +
+      'user: sed -n \'2p\' "Ideas.md"\n\nassistant: The cat',
+    );
+    expect(formatCompletionPrompt(request).text).toBe(request.body.prompt);
+    expect(request.body).toMatchObject({
+      max_tokens: 64, temperature: 0.2, top_p: 0.9, stream: false,
+    });
+    for (const field of ["messages", "system", "provider", "session_id"]) {
+      expect(request.body).not.toHaveProperty(field);
+    }
   });
 
   it("builds a literal K2 assistant-prefill request", () => {

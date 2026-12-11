@@ -35,6 +35,7 @@ import type { PromptContext } from "./prompt-format";
 import {
   ANTHROPIC_MODEL_PREFIX,
   buildCompletionRequest,
+  COMPLETION_MODELS,
   DEFAULT_MODEL_PRIORITY,
   formatCompletionPrompt,
   getCompletionModel,
@@ -1743,6 +1744,7 @@ class InlineCompleteSettingTab extends PluginSettingTab {
       text: [
         `OpenRouter key: ${hasOpenRouterKey ? "available" : "missing"}.`,
         `Anthropic key: ${this.plugin.getApiKey("anthropic") ? "available" : "missing"}.`,
+        `Tinker key: ${this.plugin.getApiKey("tinker") ? "available" : "missing"}.`,
         "Environment variables take precedence over saved keys. Fallback services may receive the active note sequentially when an earlier model fails.",
       ].join(" "),
     });
@@ -1787,9 +1789,6 @@ class InlineCompleteSettingTab extends PluginSettingTab {
       });
     anthropicSetting.settingEl.addClass("onward-secret");
 
-    // Tinker is dormant for now. Preserve its saved key and backend code so
-    // the experiment can be resumed without losing local configuration.
-    /*
     const tinkerApiSetting = new Setting(containerEl)
       .setName("Tinker API key")
       .setDesc("Fallback when TINKER_API_KEY is not available to Obsidian.")
@@ -1804,7 +1803,6 @@ class InlineCompleteSettingTab extends PluginSettingTab {
         text.inputEl.type = "password";
       });
     tinkerApiSetting.settingEl.addClass("onward-secret");
-    */
 
     containerEl.createEl("h3", { text: "Model fallback order" });
     containerEl.createEl("p", {
@@ -2000,6 +1998,27 @@ class InlineCompleteSettingTab extends PluginSettingTab {
             }
           }),
       );
+
+    new Setting(containerEl)
+      .setName("Add Tinker model")
+      .setDesc("Add a raw text-completion model, including Inkling 2 Mini Base, to the fallback order.")
+      .addExtraButton((button) => button
+        .setIcon("plus")
+        .setTooltip("Add a Tinker model")
+        .onClick(() => {
+          const models = COMPLETION_MODELS.filter((model) =>
+            model.backend === "tinker" &&
+            !this.plugin.settings.modelPriority.includes(model.id))
+            .map((model) => ({ id: model.id, name: model.label }));
+          if (models.length === 0) {
+            new Notice("All available Tinker models are already added.");
+            return;
+          }
+          new ModelSuggestModal(this.app, models, async (model) => {
+            await this.plugin.addModel(model.id);
+            this.display();
+          }, "Tinker").open();
+        }));
 
     new Setting(containerEl)
       .setName("Add Anthropic model")

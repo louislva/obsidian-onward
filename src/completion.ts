@@ -19,6 +19,13 @@ export interface CompletionModel {
 
 export const COMPLETION_MODELS: CompletionModel[] = [
   {
+    id: "thinkingmachines/Inkling-2-Mini-Base",
+    label: "Tinker · Inkling 2 Mini Base",
+    shortName: "Inkling 2 Mini Base",
+    backend: "tinker",
+    apiModel: "thinkingmachines/Inkling-2-Mini-Base",
+  },
+  {
     id: "Qwen/Qwen3.5-35B-A3B-Base",
     label: "Tinker · Qwen3.5 35B-A3B Base",
     shortName: "Qwen 35B",
