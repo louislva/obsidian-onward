@@ -159,7 +159,8 @@
   color: var(--text-muted);
 }
 
-.onward-status[data-state="out-of-funds"] {
+.onward-status[data-state="out-of-funds"],
+.onward-status[data-state="refused"] {
   color: var(--text-warning);
 }
 

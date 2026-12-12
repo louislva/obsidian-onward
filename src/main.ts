@@ -59,7 +59,7 @@ import {
 } from "./completion";
 import {
   completionHeaders,
-  completionResponseText,
+  runCompletionRequest,
   type CompletionResponse,
 } from "./provider-api";
 import {
@@ -176,6 +176,7 @@ type CompletionStatus =
   | "shown"
   | "missing-key"
   | "out-of-funds"
+  | "refused"
   | "error";
 
 const STATUS_LABELS: Record<CompletionStatus, string> = {
@@ -186,6 +187,7 @@ const STATUS_LABELS: Record<CompletionStatus, string> = {
   shown: "generated · shown",
   "missing-key": "missing key",
   "out-of-funds": "out of funds",
+  refused: "refused",
   error: "error",
 };
 
@@ -653,6 +655,8 @@ class CompletionController {
             model: CompletionModel;
             raw: string;
             request: CompletionRequest;
+            completionContextDetail: string;
+            emptyDetail?: string;
           }
         | undefined;
 
@@ -678,78 +682,102 @@ class CompletionController {
           const isTinker = model.backend === "tinker";
           const service = isTinker ? "Tinker" : model.backend === "anthropic" ? "Anthropic" : "OpenRouter";
           const headers = completionHeaders(model.backend, apiKey);
-          const request = buildCompletionRequest(model, snapshot, {
+          const requestOptions = {
             maxTokens: this.plugin.settings.maxTokens,
             temperature: this.plugin.settings.temperature,
             routeByLatency: this.plugin.settings.routeByLatency,
             promptContext,
-            lineContextEnabled:
-              this.plugin.settings.lineContextEnabled,
+            lineContextEnabled: this.plugin.settings.lineContextEnabled,
+          };
+          const attempt = await runCompletionRequest({
+            backend: model.backend,
+            request: buildCompletionRequest(model, snapshot, requestOptions),
+            signal: controller.signal,
+            withoutSupportingContext: promptContext?.resources.length
+              ? () => buildCompletionRequest(model, snapshot, {
+                  ...requestOptions,
+                  promptContext: undefined,
+                })
+              : undefined,
+            onRequest: (request, omittedSupportingContext) => {
+              this.plugin.rememberPrompt(model, request);
+              if (omittedSupportingContext) {
+                this.plugin.setStatus(
+                  "generating",
+                  "Anthropic declined the request with supporting context; retrying once with only the current note",
+                  model,
+                );
+              }
+            },
+            send: async (request) => {
+              let payload: CompletionResponse;
+              let responseOk: boolean;
+              let responseStatus: number;
+              if (isTinker || !Platform.isDesktopApp) {
+                const response = await requestUrl({
+                  url: request.url,
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify(request.body),
+                  throw: false,
+                });
+                responseStatus = response.status;
+                responseOk = response.status >= 200 && response.status < 300;
+                try {
+                  payload = response.json as CompletionResponse;
+                } catch {
+                  throw new Error(`${service} returned an invalid response`);
+                }
+              } else {
+                const response = await fetch(request.url, {
+                  method: "POST",
+                  signal: controller.signal,
+                  headers,
+                  body: JSON.stringify(request.body),
+                });
+                responseStatus = response.status;
+                responseOk = response.ok;
+                try {
+                  payload = (await response.json()) as CompletionResponse;
+                } catch {
+                  throw new Error(`${service} returned an invalid response`);
+                }
+              }
+              if (!responseOk) {
+                throw new ProviderRequestError(
+                  payload.error?.message ??
+                    payload.detail ??
+                    `${service} returned ${responseStatus}`,
+                  responseStatus,
+                );
+              }
+              return payload;
+            },
           });
-          this.plugin.rememberPrompt(model, request);
-          let payload: CompletionResponse;
-          let responseOk: boolean;
-          let responseStatus: number;
-
-          if (isTinker || !Platform.isDesktopApp) {
-            const response = await requestUrl({
-              url: request.url,
-              method: "POST",
-              headers,
-              body: JSON.stringify(request.body),
-              throw: false,
-            });
-            responseStatus = response.status;
-            responseOk = response.status >= 200 && response.status < 300;
-            try {
-              payload = response.json as CompletionResponse;
-            } catch {
-              throw new Error(`${service} returned an invalid response`);
-            }
-          } else {
-            const response = await fetch(request.url, {
-              method: "POST",
-              signal: controller.signal,
-              headers,
-              body: JSON.stringify(request.body),
-            });
-            responseStatus = response.status;
-            responseOk = response.ok;
-            try {
-              payload = (await response.json()) as CompletionResponse;
-            } catch {
-              throw new Error(`${service} returned an invalid response`);
-            }
+          if (generation !== this.generation) return;
+          if (!isTinker) {
+            this.plugin.recordPromptCacheUsage(model, attempt.payload.usage);
           }
-
-          if (
-            controller.signal.aborted ||
-            generation !== this.generation
-          ) {
+          this.plugin.recordModelSuccess(model.id);
+          const completionContextDetail = attempt.omittedSupportingContext
+            ? "Supporting context omitted after Anthropic declined the context-enriched request; used only the current note"
+            : contextDetail;
+          if (attempt.outcome.kind === "refused") {
+            this.plugin.setStatus(
+              "refused",
+              `${attempt.outcome.detail}. ${completionContextDetail}. No text was inserted; the model remains available for the next edit.`,
+              model,
+            );
             return;
           }
-          if (!responseOk) {
-            throw new ProviderRequestError(
-              payload.error?.message ??
-                payload.detail ??
-                `${service} returned ${responseStatus}`,
-              responseStatus,
-            );
-          }
-
-          if (!isTinker) {
-            this.plugin.recordPromptCacheUsage(model, payload.usage);
-          }
-          const raw = completionResponseText(model.backend, payload);
-          if (!raw) {
-            throw new Error("The model returned no completion text");
-          }
-
-          this.plugin.recordModelSuccess(model.id);
           result = {
             model,
-            raw,
-            request,
+            raw: attempt.outcome.text,
+            request: attempt.request,
+            completionContextDetail,
+            emptyDetail: attempt.outcome.kind === "empty"
+              ? attempt.outcome.detail
+              : undefined,
           };
           break;
         } catch (error) {
@@ -769,7 +797,7 @@ class CompletionController {
         this.plugin.notifyFallbacksExhausted(failures);
         return;
       }
-      const { model, raw, request } = result;
+      const { model, raw, request, completionContextDetail, emptyDetail } = result;
       const text = sanitizeCompletion(raw, snapshot);
       const insertion = text
         ? reconcileCompletionBoundary(text, snapshot)
@@ -801,7 +829,7 @@ class CompletionController {
         }
         this.plugin.setStatus(
           "hidden",
-          "A completion arrived after the document changed",
+          `A completion arrived after the document changed. ${completionContextDetail}`,
           model,
         );
         return;
@@ -813,9 +841,9 @@ class CompletionController {
         this.resolveTrainingExample("soft_rejected");
         this.plugin.setStatus(
           "hidden",
-          raw
+          `${raw
             ? "The generated text was filtered as empty, duplicated, or meta commentary"
-            : "The model returned no completion text",
+            : emptyDetail ?? "The model returned no completion text"}. ${completionContextDetail}`,
           model,
         );
         return;
@@ -824,7 +852,7 @@ class CompletionController {
         this.resolveTrainingExample("soft_rejected");
         this.plugin.setStatus(
           "hidden",
-          "The completion contained only redundant boundary whitespace",
+          `The completion contained only redundant boundary whitespace. ${completionContextDetail}`,
           model,
         );
         return;
@@ -839,7 +867,7 @@ class CompletionController {
           this.resolveTrainingExample("soft_rejected");
           this.plugin.setStatus(
             "hidden",
-            "A valid completion was generated but was no longer eligible to display",
+            `A valid completion was generated but was no longer eligible to display. ${completionContextDetail}`,
             model,
           );
           return;
@@ -860,7 +888,7 @@ class CompletionController {
             failures.length > 0
               ? `Fallback succeeded after ${failures.map((failure) => failure.model.shortName).join(", ")} failed`
               : "",
-            contextDetail,
+            completionContextDetail,
           ]
             .filter(Boolean)
             .join(". "),
@@ -872,9 +900,9 @@ class CompletionController {
       if (remaining > 0) {
         this.plugin.setStatus(
           "waiting",
-          failures.length > 0
+          `${failures.length > 0
             ? `Fallback completion generated by ${model.label}; waiting for the reveal time`
-            : "Completion generated; waiting for the reveal time",
+            : "Completion generated; waiting for the reveal time"}. ${completionContextDetail}`,
           model,
         );
         this.revealTimer = window.setTimeout(() => {

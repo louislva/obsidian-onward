@@ -184,6 +184,18 @@ omitted, or are still loading for a later request. Context failures do not open
 a model circuit and do not block completion generation; the prompt simply
 contains the resources available within the latency and size budgets.
 
+An explicit Anthropic refusal (`stop_reason: refusal`) is not a connection
+failure and never opens a model circuit. When a refused request included
+supporting resources, Onward retries once using the same model, settings, system
+prompt, and current-note/cursor context, but without the supporting resources.
+Saved context preferences remain unchanged. The status hover reports this
+omission, and prompt preview and training capture use the actual final request.
+If the current-note-only request is also refused, Onward shows `refused`, inserts
+nothing (including any partial refusal text), and does not try another provider.
+Refusals are not captured as training completions. Valid empty Anthropic turns
+are soft-rejected completions, not request failures; the hover gives the stop
+reason and the model remains eligible on the next edit.
+
 Clicking the status item opens a read-only modal containing the exact prompt
 most recently built for the displayed model. Raw base-model prompts are shown
 unchanged. Chat prompts are shown as the complete message array in formatted

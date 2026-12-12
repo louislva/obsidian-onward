@@ -32,7 +32,11 @@ tried first. If its request fails, the plugin immediately tries the next eligibl
 The first failure cools that model down for 30 seconds. If it fails again
 immediately after the cooldown expires, the next cooldown doubles to 60
 seconds, then 2 minutes, 4 minutes, and so on, capped at 30 minutes. A successful
-request resets that model's failure history.
+request resets that model's failure history. Valid empty responses and provider
+refusals do not put a model on cooldown. If Anthropic declines a request with
+supporting context, Onward retries once with just the unchanged current note.
+This does not change saved context settings. If that request is also declined,
+Onward shows `refused` without inserting refusal text or trying other providers.
 
 The initial order is Claude Opus 4.6, Claude Opus 4.5, then Kimi K2. Existing
 installations migrate their saved single-model choice to the top and append the
@@ -138,7 +142,7 @@ plus direct web and vault links unless **Read supporting context** is disabled.
 
 **Save training data** is a desktop-only option and is off by default. When
 enabled with a folder path, Onward writes one JSON file for every successful
-model response. Each file contains the exact model-facing request body, model
+model response other than refusals. Each file contains the exact model-facing request body, model
 and note metadata, raw and displayed completion text, and one terminal outcome:
 
 - `accepted` — inserted with **Tab** or a right swipe
@@ -155,8 +159,10 @@ written.
 The bottom-right status item uses the short name of the model currently being
 tried or whose suggestion is visible, such as `K2` or `Opus 4.5`.
 It reports `waiting`, `generating`, `generated · shown`, or `generated · not
-shown`, plus `missing key` and `error` when a request cannot run. Hover it to
-see fallback and cooldown details. OpenRouter balance failures appear quietly
+shown`, plus `missing key`, `refused`, and `error` when a request cannot run.
+Hover it to see fallback and cooldown details, the provider's stop reason for
+empty responses, and whether a suggestion used only the current note after a
+supporting-context refusal. OpenRouter balance failures appear quietly
 as `out of funds` here without producing repeated pop-up notices. A subtle
 ring beside it shows the share of the latest successful chat request's
 input tokens recalled from the provider prompt cache; hover for the exact

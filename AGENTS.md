@@ -124,7 +124,7 @@ file as the project handoff for future agents.
   `ghostTextField`; focus-only cleanup is deliberately deferred.
 - The bottom-right Obsidian status item uses short model names and reports:
   `waiting`, `generating`, `generated · shown`,
-  `generated · not shown`, `missing key`, `out of funds`, or `error`.
+  `generated · not shown`, `missing key`, `out of funds`, `refused`, or `error`.
 - Direct Anthropic requests use `ANTHROPIC_API_KEY` or the saved
   `anthropicApiKey`; model IDs are namespaced `anthropic-direct/<API model ID>`
   to avoid collisions with OpenRouter IDs. Use the Messages API with a separate
@@ -138,6 +138,14 @@ file as the project handoff for future agents.
 - `src/provider-api.ts` holds provider headers and response-text parsing.
   Anthropic cache usage adds uncached, cache-read, and cache-write input tokens
   for the denominator. Prompt preview includes its separate system field.
+- `src/provider-api.ts` also classifies response outcomes and bounds Anthropic
+  refusal handling. An explicit refusal with supporting context retries once
+  with the unchanged current note only; preserve saved context preferences and
+  show the omission in status hover. Preview/training capture must reflect the
+  actual final request. A refused current-note-only request shows `refused`,
+  never inserts partial refusal text, never falls through to other providers,
+  and never opens a circuit. Valid empty turns are soft rejections, not API
+  failures; refusals do not produce training examples.
 - OpenRouter HTTP 402 responses and recognizable insufficient-credit messages
   are quiet errors. Show `out of funds` in the corner status and retain the
   full provider message in its hover detail, but never create an Obsidian
