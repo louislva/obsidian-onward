@@ -1771,7 +1771,7 @@ class InlineCompleteSettingTab extends PluginSettingTab {
             this.plugin.settings.apiKey = value.trim();
             await this.plugin.saveSettings();
           });
-        text.inputEl.type = "password";
+        text.inputEl.type = "text";
       });
     apiSetting.settingEl.addClass("onward-secret");
 
@@ -1785,7 +1785,7 @@ class InlineCompleteSettingTab extends PluginSettingTab {
             this.plugin.settings.anthropicApiKey = value.trim();
             await this.plugin.saveSettings();
           });
-        text.inputEl.type = "password";
+        text.inputEl.type = "text";
       });
     anthropicSetting.settingEl.addClass("onward-secret");
 
@@ -1800,7 +1800,7 @@ class InlineCompleteSettingTab extends PluginSettingTab {
             this.plugin.settings.tinkerApiKey = value.trim();
             await this.plugin.saveSettings();
           });
-        text.inputEl.type = "password";
+        text.inputEl.type = "text";
       });
     tinkerApiSetting.settingEl.addClass("onward-secret");
 

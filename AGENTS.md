@@ -217,7 +217,7 @@ models using assistant-history emulated prefill.
 ### Tinker raw completion
 
 - Tinker models are opt-in, excluded from the default ranking. The settings
-  expose a password field for the Tinker key and an **Add Tinker model** picker
+  expose a plain-text field for the Tinker key and an **Add Tinker model** picker
   of curated base models. Preserve existing saved rankings.
 - `thinkingmachines/Inkling-2-Mini-Base` (`Inkling 2 Mini Base`)
 - `Qwen/Qwen3.5-35B-A3B-Base` (`Qwen 35B`)
@@ -271,12 +271,12 @@ models using assistant-history emulated prefill.
 ## Keys and privacy
 
 - OpenRouter uses `OPENROUTER_API_KEY`; direct Anthropic uses
-  `ANTHROPIC_API_KEY`. Both have password fields in settings.
+  `ANTHROPIC_API_KEY`. All API-key fields render as plain text in settings, as requested by the user.
 - Tinker reads `TINKER_API_KEY` or the saved `tinkerApiKey` setting. Its
-  password field and model picker work on desktop and mobile.
+  plain-text field and model picker work on desktop and mobile.
 - Environment variables take precedence over keys saved in plugin settings.
 - Obsidian launched from the macOS Dock may not inherit shell environment
-  variables, which is why the OpenRouter password field exists.
+  variables, which is why the OpenRouter API-key field exists.
 - Never print, log, commit, replace, or expose saved key values.
 - It is safe to inspect boolean key presence when diagnosing configuration.
 - The selected service receives note content on each completion request. It
